@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Product Release Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff;
+    --bg2: #f7f7f5;
+    --bg3: #f0efe9;
+    --text: #1a1a18;
+    --text2: #6b6b66;
+    --text3: #9e9e98;
+    --border: rgba(0,0,0,0.1);
+    --border2: rgba(0,0,0,0.18);
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --font: 'DM Sans', system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a;
+      --bg2: #252523;
+      --bg3: #2e2e2b;
+      --text: #f0efe9;
+      --text2: #a0a09a;
+      --text3: #6b6b66;
+      --border: rgba(255,255,255,0.1);
+      --border2: rgba(255,255,255,0.18);
+    }
+  }
+  html { font-size: 16px; }
+  body { font-family: var(--font); background: var(--bg3); color: var(--text); min-height: 100vh; }
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=DM+Mono:wght@400;500&display=swap');
+
+  /* Layout */
+  .page { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; flex-wrap: wrap; gap: 12px; }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-mark { width: 32px; height: 32px; background: var(--text); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .logo-mark svg { width: 18px; height: 18px; }
+  .logo-text { font-size: 15px; font-weight: 500; color: var(--text); }
+  .logo-sub { font-size: 11px; color: var(--text2); margin-top: 1px; }
+
+  /* Upload zone */
+  #upload-section { margin-bottom: 2rem; }
+  .drop-zone { border: 1.5px dashed var(--border2); border-radius: var(--radius-lg); padding: 3rem 2rem; text-align: center; cursor: pointer; transition: background 0.15s, border-color 0.15s; background: var(--bg); }
+  .drop-zone:hover, .drop-zone.drag { background: var(--bg2); border-color: #378ADD; }
+  .drop-icon { width: 48px; height: 48px; background: var(--bg2); border-radius: 12px; border: 0.5px solid var(--border); display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; }
+  .drop-title { font-size: 15px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
+  .drop-sub { font-size: 13px; color: var(--text2); margin-bottom: 1.25rem; }
+  .drop-btn { display: inline-block; font-size: 13px; font-weight: 500; padding: 8px 20px; border-radius: var(--radius-md); border: 0.5px solid var(--border2); background: var(--bg); color: var(--text); cursor: pointer; transition: background 0.12s; }
+  .drop-btn:hover { background: var(--bg2); }
+  .format-hint { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 1rem; }
+  .col-chip { font-size: 11px; font-family: 'DM Mono', monospace; padding: 3px 8px; border-radius: 4px; background: var(--bg2); border: 0.5px solid var(--border); color: var(--text2); }
+
+  /* Column mapper */
+  #col-mapper { display: none; background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; }
+  .mapper-title { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 4px; }
+  .mapper-sub { font-size: 12px; color: var(--text2); margin-bottom: 1rem; }
+  .mapper-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 1rem; }
+  .mapper-field label { display: block; font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+  .mapper-field select { width: 100%; font-size: 12px; padding: 6px 8px; border-radius: var(--radius-md); border: 0.5px solid var(--border2); background: var(--bg); color: var(--text); cursor: pointer; }
+  .apply-btn { font-size: 13px; font-weight: 500; padding: 8px 20px; border-radius: var(--radius-md); border: none; background: var(--text); color: var(--bg); cursor: pointer; transition: opacity 0.12s; }
+  .apply-btn:hover { opacity: 0.85; }
+
+  /* Dashboard */
+  #dashboard { display: none; }
+  .dash-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 1.75rem; }
+  .dash-title { font-size: 22px; font-weight: 500; color: var(--text); }
+  .dash-meta { font-size: 13px; color: var(--text2); margin-top: 3px; }
+  .dash-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ctrl-select { font-size: 12px; padding: 6px 10px; border-radius: var(--radius-md); border: 0.5px solid var(--border2); background: var(--bg); color: var(--text); cursor: pointer; }
+  .reset-btn { font-size: 12px; padding: 6px 12px; border-radius: var(--radius-md); border: 0.5px solid var(--border2); background: var(--bg); color: var(--text2); cursor: pointer; transition: background 0.12s; }
+  .reset-btn:hover { background: var(--bg2); }
+
+  /* Section label */
+  .sec-label { font-size: 11px; font-weight: 500; color: var(--text3); text-transform: uppercase; letter-spacing: 0.07em; margin: 0 0 0.75rem; }
+
+  /* KPI cards */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-bottom: 1.75rem; }
+  .kpi { background: var(--bg2); border-radius: var(--radius-md); padding: 1rem 1.1rem; }
+  .kpi-label { font-size: 12px; color: var(--text2); margin-bottom: 5px; }
+  .kpi-value { font-size: 28px; font-weight: 500; color: var(--text); line-height: 1; }
+  .kpi-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
+
+  /* Release cards */
+  .rel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px,1fr)); gap: 12px; margin-bottom: 1.75rem; }
+  .rel-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; }
+  .rel-badge { display: inline-block; font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 20px; margin-bottom: 6px; font-family: 'DM Mono', monospace; }
+  .rel-count { font-size: 11px; color: var(--text2); margin-bottom: 10px; }
+  .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 0.5px solid var(--border); }
+  .stat-row:last-of-type { border-bottom: none; }
+  .stat-lbl { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .stat-n { font-size: 13px; font-weight: 500; color: var(--text); }
+  .prog-wrap { margin-top: 10px; }
+  .prog-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--text2); margin-bottom: 3px; }
+  .prog-bar { height: 4px; background: var(--bg3); border-radius: 2px; overflow: hidden; }
+  .prog-fill { height: 100%; border-radius: 2px; }
+
+  /* Charts */
+  .charts-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1.75rem; }
+  .chart-card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1.1rem 1.25rem; }
+  .chart-title { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  .leg-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); }
+  .leg-box { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+
+  /* Customer bars */
+  .cust-bar-row { margin-bottom: 8px; }
+  .cust-bar-meta { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; }
+  .cust-bar-name { color: var(--text); }
+  .cust-bar-num { color: var(--text2); font-weight: 500; }
+
+  /* Table */
+  .filter-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 0.75rem; }
+  .fbtn { font-size: 12px; padding: 5px 13px; border-radius: 20px; border: 0.5px solid var(--border2); background: var(--bg); color: var(--text2); cursor: pointer; transition: background 0.1s; }
+  .fbtn:hover { background: var(--bg2); }
+  .fbtn.active { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .table-wrap { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); overflow-x: auto; margin-bottom: 0.5rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 620px; }
+  th { font-size: 11px; font-weight: 500; color: var(--text2); text-align: left; padding: 9px 13px; border-bottom: 0.5px solid var(--border); white-space: nowrap; background: var(--bg); position: sticky; top: 0; }
+  td { padding: 7px 13px; border-bottom: 0.5px solid var(--border); color: var(--text); vertical-align: top; line-height: 1.45; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg2); }
+  .badge { display: inline-block; font-size: 10px; font-weight: 500; padding: 2px 7px; border-radius: 20px; white-space: nowrap; }
+  .tbl-count { font-size: 11px; color: var(--text3); margin-top: 5px; }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    .kpi-grid { grid-template-columns: 1fr 1fr; }
+    .charts-2col { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 480px) {
+    .kpi-grid { grid-template-columns: 1fr; }
+    .page { padding: 1rem 1rem 3rem; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Top bar -->
+  <div class="topbar">
+    <div class="logo">
+      <div class="logo-mark">
+        <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="2" y="2" width="6" height="6" rx="1.5" fill="white" opacity="0.9"/>
+          <rect x="10" y="2" width="6" height="6" rx="1.5" fill="white" opacity="0.6"/>
+          <rect x="2" y="10" width="6" height="6" rx="1.5" fill="white" opacity="0.6"/>
+          <rect x="10" y="10" width="6" height="6" rx="1.5" fill="white" opacity="0.3"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-text">Release Dashboard</div>
+        <div class="logo-sub">SVP Delivery Briefing Tool</div>
+      </div>
+    </div>
+    <div style="font-size:11px;color:var(--text3);">Drop any Jira delivery CSV · Works offline</div>
+  </div>
+
+  <!-- Upload -->
+  <div id="upload-section">
+    <div class="drop-zone" id="drop-zone">
+      <div class="drop-icon">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M11 14V5M11 5L8 8M11 5L14 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4 17h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="drop-title">Drop your CSV here</div>
+      <div class="drop-sub">or click the button below to browse</div>
+      <label class="drop-btn" for="csv-input">Choose file</label>
+      <input type="file" id="csv-input" accept=".csv" style="display:none;">
+      <div class="format-hint">
+        <span class="col-chip">Jira ID</span>
+        <span class="col-chip">Type</span>
+        <span class="col-chip">Summary</span>
+        <span class="col-chip">Customer</span>
+        <span class="col-chip">Fix Version</span>
+        <span class="col-chip">Status</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Column mapper -->
+  <div id="col-mapper">
+    <div class="mapper-title">Confirm column mapping</div>
+    <div class="mapper-sub" id="mapper-sub"></div>
+    <div class="mapper-grid" id="mapper-grid"></div>
+    <button class="apply-btn" id="apply-btn">Apply &amp; build dashboard</button>
+  </div>
+
+  <!-- Dashboard -->
+  <div id="dashboard">
+    <div class="dash-header">
+      <div>
+        <div class="dash-title">Product release dashboard</div>
+        <div class="dash-meta" id="dash-meta"></div>
+      </div>
+      <div class="dash-controls">
+        <select class="ctrl-select" id="ver-filter"></select>
+        <button class="reset-btn" id="reset-btn">&#8593; Upload new CSV</button>
+      </div>
+    </div>
+
+    <p class="sec-label">at a glance</p>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-label">Total items</div><div class="kpi-value" id="kpi-total">—</div><div class="kpi-sub">all releases</div></div>
+      <div class="kpi"><div class="kpi-label">Bugs resolved</div><div class="kpi-value" id="kpi-bugs">—</div><div class="kpi-sub">inc. internal &amp; customer</div></div>
+      <div class="kpi"><div class="kpi-label">Features &amp; epics</div><div class="kpi-value" id="kpi-feats">—</div><div class="kpi-sub">shipped to production</div></div>
+      <div class="kpi"><div class="kpi-label">Customers impacted</div><div class="kpi-value" id="kpi-custs">—</div><div class="kpi-sub">named accounts</div></div>
+    </div>
+
+    <p class="sec-label">by release</p>
+    <div class="rel-grid" id="rel-grid"></div>
+
+    <div class="charts-2col">
+      <div class="chart-card">
+        <div class="chart-title">Items by type per release</div>
+        <div class="legend" id="bar-legend"></div>
+        <div style="position:relative;width:100%;height:220px;"><canvas id="barChart" role="img" aria-label="Grouped bar chart of item types per release">Types per release.</canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Completion status</div>
+        <div class="legend" id="pie-legend"></div>
+        <div style="position:relative;width:100%;height:220px;"><canvas id="pieChart" role="img" aria-label="Doughnut chart of completion status">Status breakdown.</canvas></div>
+      </div>
+    </div>
+
+    <div class="charts-2col">
+      <div class="chart-card">
+        <div class="chart-title">Top customers by item count</div>
+        <div id="cust-bars"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Type mix by release (stacked)</div>
+        <div style="position:relative;width:100%;height:210px;"><canvas id="stackChart" role="img" aria-label="Stacked bar chart showing type mix per release">Type mix.</canvas></div>
+      </div>
+    </div>
+
+    <p class="sec-label">detailed items</p>
+    <div class="filter-row" id="type-filters">
+      <button class="fbtn active" data-type="all">All</button>
+      <button class="fbtn" data-type="Bug">Bugs</button>
+      <button class="fbtn" data-type="New Feature">New features</button>
+      <button class="fbtn" data-type="Improvement">Improvements</button>
+      <button class="fbtn" data-type="Epic">Epics</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th style="width:90px;">Jira ID</th>
+          <th style="width:85px;">Type</th>
+          <th>Summary</th>
+          <th style="width:75px;">Version</th>
+          <th style="width:100px;">Customer</th>
+          <th style="width:90px;">Status</th>
+        </tr></thead>
+        <tbody id="tbl-body"></tbody>
+      </table>
+    </div>
+    <div class="tbl-count" id="tbl-count"></div>
+  </div>
+
+</div>
+
+<script>
+const DONE = ["Done","Production","Resolved","Not An Issue","Not Reproducible","Duplicate","Known-Limitation","No Code Task"];
+const IN_PROGRESS = ["In Progress","In Review","Reopened","CS Review","SE Review","Eng Review","QA-Testing","BLOCKED / ON HOLD"];
+const TYPE_COLORS = {"Bug":"#E24B4A","New Feature":"#1D9E75","Improvement":"#378ADD","Epic":"#7F77DD","Incident":"#BA7517"};
+const TYPE_BG    = {"Bug":"#FCEBEB","New Feature":"#EAF3DE","Improvement":"#E6F1FB","Epic":"#EEEDFE","Incident":"#FAEEDA"};
+const TYPE_TXT   = {"Bug":"#791F1F","New Feature":"#27500A","Improvement":"#0C447C","Epic":"#3C3489","Incident":"#633806"};
+const VER_PAL = [["#E6F1FB","#185FA5","#0C447C"],["#EAF3DE","#3B6D11","#27500A"],["#EEEDFE","#534AB7","#3C3489"],["#FAEEDA","#854F0B","#633806"],["#FCEBEB","#A32D2D","#791F1F"],["#E1F5EE","#0F6E56","#085041"]];
+
+let RAW = [], colMap = {}, ROWS = [], currentVer = "all", currentType = "all";
+let barChart, pieChart, stackChart;
+
+function isDark() { return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches; }
+function chartTextColor() { return isDark() ? '#a0a09a' : '#6b6b66'; }
+function chartGridColor() { return isDark() ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)'; }
+
+function normalizeType(t) {
+  if (!t) return "Other";
+  const tl = t.toLowerCase();
+  if (tl.includes("bug") || tl.includes("incident") || tl.includes("defect")) return "Bug";
+  if (tl.includes("new feature") || tl === "feature") return "New Feature";
+  if (tl.includes("improvement") || tl.includes("enhance")) return "Improvement";
+  if (tl.includes("epic")) return "Epic";
+  return t;
+}
+
+function guessCol(headers, candidates) {
+  for (const c of candidates) {
+    const h = headers.find(h => h.toLowerCase().replace(/[\s_]/g,'').includes(c.toLowerCase().replace(/[\s_]/g,'')));
+    if (h) return h;
+  }
+  return headers[0] || "";
+}
+
+function handleFile(file) {
+  if (!file || !file.name.endsWith(".csv")) { alert("Please upload a .csv file."); return; }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const result = Papa.parse(e.target.result, { header: true, skipEmptyLines: true });
+    RAW = result.data;
+    const headers = result.meta.fields || [];
+    colMap = {
+      jiraId:   guessCol(headers, ["jira","key","id","ticket"]),
+      type:     guessCol(headers, ["type","kind","issuetype","category"]),
+      summary:  guessCol(headers, ["summary","title","description","name"]),
+      customer: guessCol(headers, ["customer","client","account","company"]),
+      version:  guessCol(headers, ["fixversion","fix version","version","release"]),
+      status:   guessCol(headers, ["status","state","resolution"]),
+    };
+    showMapper(headers);
+  };
+  reader.readAsText(file);
+}
+
+function showMapper(headers) {
+  document.getElementById("mapper-sub").textContent = `Detected ${headers.length} columns in your file. Verify the mapping below — adjust any that look wrong.`;
+  const fields = [
+    { key:"jiraId",   label:"Jira ID" },
+    { key:"type",     label:"Type" },
+    { key:"summary",  label:"Summary" },
+    { key:"customer", label:"Customer" },
+    { key:"version",  label:"Fix Version" },
+    { key:"status",   label:"Status" },
+  ];
+  const grid = document.getElementById("mapper-grid");
+  grid.innerHTML = fields.map(f => `
+    <div class="mapper-field">
+      <label>${f.label}</label>
+      <select data-key="${f.key}">${headers.map(h=>`<option value="${h}"${h===colMap[f.key]?' selected':''}>${h}</option>`).join('')}</select>
+    </div>`).join('');
+  document.getElementById("col-mapper").style.display = "block";
+}
+
+function applyMapper() {
+  document.querySelectorAll("#mapper-grid select").forEach(s => colMap[s.dataset.key] = s.value);
+  document.getElementById("col-mapper").style.display = "none";
+  ROWS = RAW.map(r => ({
+    jiraId:   (r[colMap.jiraId]   || "").trim(),
+    type:     normalizeType(r[colMap.type]),
+    summary:  (r[colMap.summary]  || "").trim(),
+    customer: (r[colMap.customer] || "").trim(),
+    version:  (r[colMap.version]  || "").trim(),
+    status:   (r[colMap.status]   || "").trim(),
+  })).filter(r => r.version);
+  buildDashboard();
+}
+
+function buildDashboard() {
+  const versions = [...new Set(ROWS.map(r => r.version))].sort();
+  const sel = document.getElementById("ver-filter");
+  sel.innerHTML = `<option value="all">All versions</option>` + versions.map(v=>`<option value="${v}">v${v}</option>`).join('');
+  currentVer = "all"; currentType = "all";
+  document.querySelectorAll(".fbtn").forEach(b => b.classList.toggle("active", b.dataset.type === "all"));
+  document.getElementById("dash-meta").textContent = `${versions.length} release(s) · ${ROWS.length} items loaded`;
+  document.getElementById("upload-section").style.display = "none";
+  document.getElementById("dashboard").style.display = "block";
+  render();
+}
+
+function filtered() { return currentVer === "all" ? ROWS : ROWS.filter(r => r.version === currentVer); }
+
+function render() {
+  const data = filtered();
+  const allVers = [...new Set(ROWS.map(r => r.version))].sort();
+  const activeVers = currentVer === "all" ? allVers : [currentVer];
+
+  // KPIs
+  document.getElementById("kpi-total").textContent = data.length;
+  document.getElementById("kpi-bugs").textContent = data.filter(r => r.type === "Bug").length;
+  document.getElementById("kpi-feats").textContent = data.filter(r => r.type === "New Feature" || r.type === "Epic").length;
+  const custs = new Set(data.map(r => r.customer).filter(c => c && !["SRE/CSM/Sales","SRE / CSM / Sales"].includes(c)));
+  document.getElementById("kpi-custs").textContent = custs.size;
+
+  // Release cards
+  document.getElementById("rel-grid").innerHTML = activeVers.map((v, i) => {
+    const vd = data.filter(r => r.version === v);
+    const [bg, acc, txd] = VER_PAL[i % VER_PAL.length];
+    const bugs = vd.filter(r => r.type === "Bug").length;
+    const feats = vd.filter(r => r.type === "New Feature").length;
+    const imps  = vd.filter(r => r.type === "Improvement").length;
+    const epics = vd.filter(r => r.type === "Epic").length;
+    const done  = vd.filter(r => DONE.includes(r.status)).length;
+    const pct   = vd.length > 0 ? Math.round(done / vd.length * 100) : 0;
+    return `<div class="rel-card">
+      <span class="rel-badge" style="background:${bg};color:${txd};">v${v}</span>
+      <div class="rel-count">${vd.length} items</div>
+      <div class="stat-row"><span class="stat-lbl"><span class="dot" style="background:#E24B4A;"></span>Bugs</span><span class="stat-n">${bugs}</span></div>
+      <div class="stat-row"><span class="stat-lbl"><span class="dot" style="background:#1D9E75;"></span>New features</span><span class="stat-n">${feats}</span></div>
+      <div class="stat-row"><span class="stat-lbl"><span class="dot" style="background:#378ADD;"></span>Improvements</span><span class="stat-n">${imps}</span></div>
+      <div class="stat-row"><span class="stat-lbl"><span class="dot" style="background:#7F77DD;"></span>Epics</span><span class="stat-n">${epics}</span></div>
+      <div class="prog-wrap"><div class="prog-meta"><span>Completion</span><span>${pct}%</span></div><div class="prog-bar"><div class="prog-fill" style="width:${pct}%;background:${acc};"></div></div></div>
+    </div>`;
+  }).join("");
+
+  // Bar chart
+  const tc = chartTextColor(), gc = chartGridColor();
+  const bLabels = activeVers.map(v => "v"+v);
+  const bugC  = activeVers.map(v => data.filter(r => r.version===v && r.type==="Bug").length);
+  const featC = activeVers.map(v => data.filter(r => r.version===v && r.type==="New Feature").length);
+  const impC  = activeVers.map(v => data.filter(r => r.version===v && r.type==="Improvement").length);
+  const epicC = activeVers.map(v => data.filter(r => r.version===v && r.type==="Epic").length);
+  document.getElementById("bar-legend").innerHTML = [["Bugs","#E24B4A"],["New features","#1D9E75"],["Improvements","#378ADD"],["Epics","#7F77DD"]].map(([l,c])=>`<span class="leg-item"><span class="leg-box" style="background:${c};"></span>${l}</span>`).join("");
+  if (barChart) barChart.destroy();
+  barChart = new Chart(document.getElementById("barChart"), {
+    type:"bar",
+    data:{ labels: bLabels, datasets:[
+      {label:"Bugs",        data:bugC,  backgroundColor:"#E24B4A"},
+      {label:"New features",data:featC, backgroundColor:"#1D9E75"},
+      {label:"Improvements",data:impC,  backgroundColor:"#378ADD"},
+      {label:"Epics",       data:epicC, backgroundColor:"#7F77DD"},
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{grid:{display:false},ticks:{color:tc,autoSkip:false,maxRotation:0}}, y:{grid:{color:gc},ticks:{color:tc}} } }
+  });
+
+  // Pie chart
+  const done = data.filter(r => DONE.includes(r.status)).length;
+  const ip   = data.filter(r => IN_PROGRESS.includes(r.status)).length;
+  const todo = data.filter(r => r.status === "To Do").length;
+  const other = data.length - done - ip - todo;
+  document.getElementById("pie-legend").innerHTML = [["Completed","#1D9E75",done],["In review/progress","#378ADD",ip],["Backlog","#888780",todo],["Other","#BA7517",other]].filter(x=>x[2]>0).map(([l,c,n])=>`<span class="leg-item"><span class="leg-box" style="background:${c};"></span>${l} (${n})</span>`).join("");
+  if (pieChart) pieChart.destroy();
+  pieChart = new Chart(document.getElementById("pieChart"), {
+    type:"doughnut",
+    data:{ labels:["Completed","In review/progress","Backlog","Other"], datasets:[{data:[done,ip,todo,other],backgroundColor:["#1D9E75","#378ADD","#888780","#BA7517"],borderWidth:0,hoverOffset:4}] },
+    options:{ responsive:true, maintainAspectRatio:false, cutout:"65%", plugins:{legend:{display:false}} }
+  });
+
+  // Stack chart
+  if (stackChart) stackChart.destroy();
+  stackChart = new Chart(document.getElementById("stackChart"), {
+    type:"bar",
+    data:{ labels: bLabels, datasets:[
+      {label:"Bugs",        data:bugC,  backgroundColor:"#E24B4A"},
+      {label:"New features",data:featC, backgroundColor:"#1D9E75"},
+      {label:"Improvements",data:impC,  backgroundColor:"#378ADD"},
+      {label:"Epics",       data:epicC, backgroundColor:"#7F77DD"},
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{stacked:true,grid:{display:false},ticks:{color:tc,autoSkip:false,maxRotation:0}}, y:{stacked:true,grid:{color:gc},ticks:{color:tc}} } }
+  });
+
+  // Customer bars
+  const counts = {};
+  data.forEach(r => { const c = r.customer; if (c && !["SRE/CSM/Sales","SRE / CSM / Sales",""].includes(c)) counts[c] = (counts[c]||0)+1; });
+  const sorted = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,9);
+  const max = sorted[0]?.[1] || 1;
+  document.getElementById("cust-bars").innerHTML = sorted.map(([name,cnt])=>`
+    <div class="cust-bar-row">
+      <div class="cust-bar-meta"><span class="cust-bar-name">${name}</span><span class="cust-bar-num">${cnt}</span></div>
+      <div class="prog-bar"><div class="prog-fill" style="width:${Math.round(cnt/max*100)}%;background:#7F77DD;"></div></div>
+    </div>`).join("");
+
+  renderTable(data);
+}
+
+function statusStyle(s) {
+  if (DONE.includes(s)) return ["#EAF3DE","#27500A"];
+  if (IN_PROGRESS.includes(s)) return ["#E6F1FB","#0C447C"];
+  return ["#F1EFE8","#5F5E5A"];
+}
+
+function renderTable(data) {
+  const fd = currentType === "all" ? data : data.filter(r => r.type === currentType);
+  document.getElementById("tbl-body").innerHTML = fd.map(r => {
+    const tc = TYPE_COLORS[r.type]||"#888780", tb = TYPE_BG[r.type]||"#F1EFE8", tt = TYPE_TXT[r.type]||"#444441";
+    const [sb,st] = statusStyle(r.status);
+    return `<tr>
+      <td style="color:var(--text2);white-space:nowrap;font-family:'DM Mono',monospace;font-size:11px;">${r.jiraId}</td>
+      <td><span class="badge" style="background:${tb};color:${tt};">${r.type}</span></td>
+      <td style="max-width:320px;">${r.summary}</td>
+      <td style="font-size:11px;color:var(--text2);">${r.version}</td>
+      <td style="font-size:11px;color:var(--text2);">${r.customer||"—"}</td>
+      <td><span class="badge" style="background:${sb};color:${st};">${r.status}</span></td>
+    </tr>`;
+  }).join("");
+  document.getElementById("tbl-count").textContent = `Showing ${fd.length} of ${data.length} items`;
+}
+
+// Event listeners
+const dropZone = document.getElementById("drop-zone");
+dropZone.addEventListener("click", () => document.getElementById("csv-input").click());
+dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag"); });
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag"));
+dropZone.addEventListener("drop", e => { e.preventDefault(); dropZone.classList.remove("drag"); handleFile(e.dataTransfer.files[0]); });
+document.getElementById("csv-input").addEventListener("change", e => handleFile(e.target.files[0]));
+document.getElementById("apply-btn").addEventListener("click", applyMapper);
+document.getElementById("ver-filter").addEventListener("change", e => { currentVer = e.target.value; render(); });
+document.getElementById("reset-btn").addEventListener("click", () => {
+  ROWS = []; RAW = []; currentVer = "all"; currentType = "all";
+  document.getElementById("dashboard").style.display = "none";
+  document.getElementById("upload-section").style.display = "block";
+  document.querySelectorAll(".fbtn").forEach(b => b.classList.toggle("active", b.dataset.type==="all"));
+});
+document.getElementById("type-filters").addEventListener("click", e => {
+  const b = e.target.closest(".fbtn"); if (!b) return;
+  document.querySelectorAll(".fbtn").forEach(x => x.classList.remove("active"));
+  b.classList.add("active");
+  currentType = b.dataset.type;
+  renderTable(filtered());
+});
+</script>
+</body>
+</html>
